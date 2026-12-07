@@ -1,61 +1,40 @@
 
 #include "../include/jix.h"
+#include "../include/arch.h"
+#include "../include/uart_gene.h"
 
-typedef unsigned int u32;
-typedef unsigned short u16;
+#include "conout/interface.h"
+#include "tty/interface.h"
+#include "stdint.h"
 
-#define MULTIBOOT_BOOTLOADER_MAGIC 0x2BADB002
+#define JIX_MAGIC UINT32_C(0x91C5E41C)
 
-static volatile u32 tty_row;
-static volatile u32 tty_col;
-static volatile u16* const VGA = (volatile u16*)0xB8000;
+ArchDescriptor* globalIdentifiedArch;
 
 void JixMemoryInstall();
-static void tty_lineskip() {
-    tty_row++;
-    tty_col = 0;
-}
 
-static void print(const char* str)
+void jix_main(uint32_t magic, ArchDescriptor* jixInfo)
 {
-    static unsigned int pos = 0;
+    globalIdentifiedArch = jixInfo;
+    
+    tty_install();
+    uart_install();
+    JixMemoryInstall();
+    uart_print("JIX kernel MultiArch Loader...\n");
 
-    while (*str)
+    if ((uint32_t)magic != JIX_MAGIC)
     {
-        char ttyr = *str;
-        if (tty_col >= 80)
-            tty_lineskip();
-
-        if (ttyr == '\n') tty_lineskip();
-        else { 
-            VGA[(tty_row * 80) + tty_col] = (u16)(0x0200 | (unsigned char)ttyr);
-            tty_col++;
-        }
-
-        *str++;
-    }
-}
-
-static void jix_install_tty() {
-    tty_row = 0;
-    tty_col = 0;
-} /*Acabo de instalar unos mods de ttyr en el Servidor de objetos
-Ahhyyy bro, que hijo de puta genio eres!!! puede mostrar texto?
-si*/
-
-void jix_main(u32 magic, u32 mbi_addr)
-{
-    (void)mbi_addr;
-    jix_install_tty();
-
-    if (magic != MULTIBOOT_BOOTLOADER_MAGIC)
-    {
-        print("JIX: Invalid bootloader!");
+        uart_print("[JIX] Invalid bootloader!\n");
         return;
     }
+    uart_print("[JIX] Valid bootloader ok.\n");
 
-    JixMemoryInstall();
-    print("JIX Kernel");
+    METATABLE* TestTable = JixTable();
+    if (!TestTable) {
+        uart_print("[JIX] Cannot initialize Object Manager.\n");
+        return;
+    }
+    uart_print("[JIX] Object Manager initialized ok.\n");
 
     METATABLE* MyTable = JixTable();
 
@@ -66,5 +45,12 @@ void jix_main(u32 magic, u32 mbi_addr)
     METAENTRY* name = GetProperty(MyTable, "MyName");
 
     if (name)
-        print((const char*)name->anyThing.pointer);
+        uart_print((const char*)name->anyThing.pointer);
+
+    while (1) {
+        char c = tty_read_ascii();
+        if (c) {
+            uart_putc(c);
+        }
+    }
 }

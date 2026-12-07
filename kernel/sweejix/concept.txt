@@ -1,0 +1,4 @@
+    ldp m0
+    dup
+    mul
+    brk
